@@ -9,3 +9,4 @@ cdsapi
 eccodes
 scikit-learn>=1.4
 pvlib>=0.11
+statsmodels>=0.14

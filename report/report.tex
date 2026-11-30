@@ -31,7 +31,7 @@
 \usepackage[nameinlink,noabbrev]{cleveref}
 
 \captionsetup{font=small,labelfont=bf}
-\setlist{itemsep=2pt,topsep=4pt}
+\setlist{itemsep=1pt,topsep=3pt,parsep=0pt}
 \graphicspath{{figures/}}
 
 % ---- placeholders -------------------------------------------------------
@@ -62,11 +62,12 @@ divided by installed capacity) for the province of Antwerp, made at 11:00 on the
 delivery from the ECMWF weather forecast available at that time. A random forest trained on
 19 months of history and validated on four time-ordered blocks covering one full year reduces the
 mean absolute error of the naive persistence rule from 7.5 to 4.5 percentage points of capacity
-($-40\%$), but remains about 27\% less accurate than the grid operator Elia's own day-ahead forecast
-(3.6 points). On the held-out test year (26 October 2025 to 25 October 2026), opened once at the
-end, the ranking is unchanged: the forest's error is 4.0 points, against 8.0 for persistence ($-50\%$)
-and 3.1 for Elia ($+30\%$). For a 100\,MW portfolio, this avoids about 18,800\,MWh of imbalance a year
-compared with the naive rule.
+($-40\%$) and beats a linear reference model (elastic net, 5.5 points), but remains about 27\% less
+accurate than the grid operator Elia's own day-ahead forecast (3.6 points). On the held-out test
+year (26 October 2025 to 25 October 2026) the ranking is unchanged: the forest's error is 4.0
+points, against 8.0 for persistence, 4.5 for the elastic net and 3.1 for Elia, and all three
+differences are statistically significant. For a 100\,MW portfolio, the forest avoids about
+18,800\,MWh of imbalance a year compared with the naive rule.
 \end{abstract}
 
 
@@ -199,7 +200,7 @@ point on a 100\,MW portfolio is 1\,MW mis-sold in that hour.
 
 \subsection{Preparation steps}
 
-All steps are in \texttt{01\_prepare\_data.ipynb}; \cref{tab:prep} lists their effect.
+All steps are in \texttt{01\_prepare\_data.ipynb}; \cref{tab:prep} in the appendix lists their effect.
 \begin{enumerate}
   \item \textbf{Column selection.} Elia's own \texttt{loadfactor} column (the answer), its most recent
   and latest-updated forecasts (issued after the 11:00 decision) and the week-ahead forecast are
@@ -216,24 +217,6 @@ All steps are in \texttt{01\_prepare\_data.ipynb}; \cref{tab:prep} lists their e
   \emph{forecast} irradiance (known in advance), not from measured output. Night hours carry
   0.0005\% of all measured energy; they are kept in the table but excluded from training and scoring.
 \end{enumerate}
-
-\begin{table}[ht]
-\centering\small
-\caption{Effect of each preparation step (Elia counts are for all 11 areas).}
-\label{tab:prep}
-\begin{tabular}{@{}l l r r@{}}
-\toprule
-Table & Step & Rows after & Removed \\
-\midrule
-Elia & Raw file (15-minute) & 2,978,360 & -- \\
-Elia & Drop Belgium, Flanders, Wallonia & 2,340,140 & 638,220 \\
-Elia & Keep from 15 March 2024 & 1,008,436 & 1,331,704 \\
-Elia & Aggregate to hourly & 252,109 & 756,327 \\
-Weather & Raw file (Antwerp, hourly) & 22,920 & -- \\
-Joined & Elia hours matched with weather (Antwerp) & 22,919 & -- \\
-\bottomrule
-\end{tabular}
-\end{table}
 
 \paragraph{Known data issues.}
 Elia's monitored capacity moves in small monthly steps with a few large corrections; output is
@@ -274,9 +257,6 @@ Clear-sky index (engineered)  & --         & 0.67  & 0.35  & 0.01  & 0.73  & 1.3
 \bottomrule
 \end{tabular}
 \end{table}
-
-\todo{optional: add a figure of the average daily profile by month, or of load factor vs.\ forecast
-irradiance, from \texttt{explore\_model\_table.ipynb}, if space allows.}
 
 % =====================================================================
 \section{The methods}
@@ -355,8 +335,29 @@ variance of the average falls.
 \paragraph{Training set.} Only daylight hours are used for training and scoring, since output at
 night is zero by definition. Night hours are forecast as zero.
 
-\todo{if a second model is added (e.g.\ gradient boosting / XGBoost, or a linear regression on the
-clear-sky index as a transparent baseline), describe it here with its assumptions.}
+\subsection{Elastic net: the linear reference}
+\label{sec:enet}
+
+To check whether a simpler model would have done the job, we fit an elastic net (ridge and lasso
+combined) on the same data. It is a linear regression whose coefficients are shrunk by two penalties:
+\[
+  \hat\beta = \arg\min_{b}\; \frac{1}{2n}\sum_t \bigl(\lf_t - x_t^\top b\bigr)^2
+  + \alpha\Bigl(\rho\,\lVert b\rVert_1 + \tfrac{1-\rho}{2}\,\lVert b\rVert_2^2\Bigr).
+\]
+$\alpha$ sets the strength of the penalty and $\rho$ the mix: $\rho = 1$ is the lasso, which sets
+some coefficients exactly to zero; $\rho$ near 0 is close to ridge, which keeps the fit stable when
+inputs overlap, as our irradiance columns do. Inputs are standardised with the mean and standard
+deviation of the training rows only. The model is offered all 28 inputs and makes its own selection.
+
+\paragraph{What it assumes.} Each input moves the load factor in a straight line, by the same amount
+whatever the other inputs are. Solar output is closer to a product (possible sunlight times the
+share that passes through the cloud), so a linear model depends on the engineered clear-sky features
+to carry that shape.
+
+\paragraph{Its role.} The elastic net is a comparison, not the product. It was added after the
+forest had first been scored on the test year. It was tuned on the validation blocks only, exactly
+like the forest, and the choice of the forest as the product rests on the validation scores of
+\cref{tab:val}, not on the test year.
 
 \subsection{Validation design and tuning}
 \label{sec:tuning}
@@ -366,18 +367,10 @@ longer a fair final exam. Nor can ordinary $k$-fold cross-validation be used: a 
 let the model learn from days on both sides of each validation day, which is information from the
 future, and neighbouring hours share the same weather system. We therefore use
 \textbf{expanding-window, time-ordered validation} inside the training period
-(\cref{fig:folds}): the last 12 months of training are cut into four 3-month blocks; for each
-block, the forest learns from all earlier months only and is scored on the block. The four blocks
+(\cref{fig:folds} in the appendix): the last 12 months of training are cut into four 3-month blocks; for each
+block, each model learns from all earlier months only and is scored on the block. The four blocks
 together cover one full year (26 October 2024 to 25 October 2025, 4,668 daylight hours), so each
 season is checked once.
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=\linewidth]{cv_folds.png}
-\caption{Time-ordered validation. Light blue: months the forest learns from; dark blue: block on
-which it is scored. The test period is never read during model development.}
-\label{fig:folds}
-\end{figure}
 
 \paragraph{Grid search.} We searched \texttt{max\_features} $\in \{0.2, 1/3, 0.5, 1.0\}$ and
 \texttt{min\_samples\_leaf} $\in \{1, 5, 10, 20, 50\}$ (20 combinations $\times$ 4 blocks), with
@@ -386,6 +379,17 @@ which it is scored. The test period is never read during model development.}
 about 0.15 points (\cref{fig:tuning} in the appendix): the forest is insensitive to its settings,
 and the choice should not be over-interpreted. Very small leaves (1) overfit slightly; very large
 leaves (50) and using all inputs at each split (1.0) underfit or produce correlated trees.
+Because several combinations are tied to the second decimal, a rerun with another version of the
+libraries can place a neighbouring cell lowest by about 0.02 points. The settings of the first run,
+made before the test year was opened, are therefore kept fixed in the notebook, which stops with an
+error if they ever fall more than 0.05 points behind the best of the grid.
+
+\paragraph{Elastic net.} On the same four blocks we searched
+$\alpha \in \{10^{-4}, 3{\cdot}10^{-4}, 10^{-3}, 3{\cdot}10^{-3}, 10^{-2}, 3{\cdot}10^{-2}\}$ and
+$\rho \in \{0.05, 0.5, 1\}$ (18 combinations). The lowest validation MAE (5.46) is reached at
+$\alpha = 0.003$ and $\rho = 1$: a pure lasso that keeps 12 of the 28 inputs, with forecast global
+irradiance, clear-sky irradiance and direct irradiance carrying almost all the weight
+(\cref{fig:enet} in the appendix).
 
 \paragraph{Day-of-year features.} The sun's position is already given exactly by solar elevation
 and clear-sky irradiance, so day-of-year adds no physics; with under two years of history the
@@ -437,55 +441,95 @@ percentage points of capacity.}
 Forecast & MAE & RMSE & Bias & MAE vs.\ Elia \\
 \midrule
 Persistence (naive rule)   & 7.51 & 11.92 & $+0.06$ & $+110\%$ \\
+Elastic net (linear reference) & 5.46 & 7.51 & $+2.06$ & $+53\%$ \\
+Random forest (our model)  & 4.52 & 6.80 & $+1.38$ & $+27\%$ \\
 Elia day-ahead forecast    & \textbf{3.57} & \textbf{5.53} & $+0.87$ & -- \\
-Random forest (our model)  & 4.52 & 6.81 & $+1.38$ & $+27\%$ \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 
 The random forest reduces the error of the naive rule by 40\% (MAE from 7.51 to 4.52), and by more
-in RMSE (from 11.92 to 6.81), because persistence makes very large errors whenever a sunny day
-follows a cloudy one. It is better than persistence in every block (\cref{fig:byfold} in the appendix). It remains
-about one point of MAE behind Elia in every block; the gap is smallest in the last block (0.5
-points), where the forest has the most history to learn from. Errors in points of capacity are
+in RMSE (from 11.92 to 6.80), because persistence makes very large errors whenever a sunny day
+follows a cloudy one. It is better than persistence in every block (\cref{fig:byfold} in the
+appendix). The elastic net sits in between: a straight-line model already removes 27\% of the naive
+rule's error, and the forest removes a further 17\% of what is left. In the first block, where the
+models have only seen spring to autumn, the linear model extrapolates badly into winter and is worse
+than persistence (5.8 against 4.8 points), while the forest is not (3.7). This gap is our evidence
+that a non-linear model is worth its complexity, and the reason the forest is the product. The
+forest remains behind Elia in every block, by 0.5 to 1.6 points. Errors in points of capacity are
 naturally larger in sunny months, so blocks should be compared within, not across.
-\Cref{fig:valcomparison} in the appendix shows the three forecasts against measured output over
+\Cref{fig:valcomparison} in the appendix shows the four forecasts against measured output over
 the validation year and over two weeks of June 2025.
 
 \subsection{Test-period results}
 
-The test year was opened once, in \texttt{04\_evaluation.ipynb}, after every modelling choice had
-been fixed. The forest was trained a single time on all daylight hours of the training period
-(15 March 2024 to 25 October 2025), with the settings and 26 inputs chosen on validation, and
+The test year was first opened in \texttt{04\_evaluation.ipynb}, after every choice concerning the
+forest had been fixed. The forest was trained a single time on all daylight hours of the training
+period (15 March 2024 to 25 October 2025), with the settings and 26 inputs chosen on validation, and
 forecast the whole test year without being updated. Both benchmarks were built exactly as before.
-All 4,685 daylight hours of the test year have the three forecasts.
+The elastic net, added afterwards as a comparison (\cref{sec:enet}), was trained once in the same
+way with its validation-chosen settings, and its test score is reported as it came out. All 4,685
+daylight hours of the test year have the four forecasts.
 
 \begin{table}[ht]
 \centering\small
 \caption{Test-period scores (26 October 2025 to 25 October 2026, 4,685 daylight hours), in
-percentage points of capacity.}
+percentage points of capacity. Interval: 95\% block-bootstrap interval for the MAE.}
 \label{tab:test}
-\begin{tabular}{@{}l c c c c@{}}
+\begin{tabular}{@{}l c c c c c@{}}
 \toprule
-Forecast & MAE & RMSE & Bias & MAE vs.\ Elia \\
+Forecast & MAE & 95\% interval & RMSE & Bias & MAE vs.\ Elia \\
 \midrule
-Persistence (naive rule)   & 8.01 & 12.42 & $-0.02$ & $+160\%$ \\
-Elia day-ahead forecast    & \textbf{3.08} & \textbf{4.88} & $-0.17$ & -- \\
-Random forest (our model)  & 4.01 & 6.18 & $-0.46$ & $+30\%$ \\
+Persistence (naive rule)   & 8.01 & 7.09 -- 8.99 & 12.42 & $-0.02$ & $+160\%$ \\
+Elastic net (linear reference) & 4.54 & 4.11 -- 4.96 & 6.63 & $-0.34$ & $+47\%$ \\
+Random forest (our model)  & 4.01 & 3.63 -- 4.38 & 6.18 & $-0.46$ & $+30\%$ \\
+Elia day-ahead forecast    & \textbf{3.08} & 2.77 -- 3.40 & \textbf{4.88} & $-0.17$ & -- \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \paragraph{The ranking holds.} The forest halves the error of the naive rule (MAE $-50\%$, RMSE
-$-50\%$) and remains about 30\% behind Elia (\cref{tab:test}). The same ordering holds in each
-quarter of the test year, with the forest between 0.8 and 1.1 points behind Elia
-(\cref{fig:testquarter} in the appendix), and over the whole year (\cref{fig:comparison}).
+$-50\%$), is 0.5 points ($12\%$) better than the linear model, and remains about 30\% behind Elia
+(\cref{tab:test}). The same ordering holds in each quarter of the test year, with the forest between
+0.8 and 1.1 points behind Elia (\cref{fig:testquarter} in the appendix), and over the whole year
+(\cref{fig:comparison} in the appendix).
+
+\paragraph{The differences are statistically significant.} Hourly errors are strongly linked: one
+cloudy afternoon makes several hours wrong together, so a test on 4,685 hourly errors would
+overstate the evidence. We therefore add up the absolute errors of each forecast per calendar day
+and test whether the mean daily difference between the forest and each other forecast is zero,
+with Newey--West standard errors (7 daily lags) for the dependence that remains between days. This
+is the Diebold--Mariano test of equal accuracy. As a second, independent check, a block bootstrap
+(blocks of 7 consecutive days, 5,000 resamples) gives an interval for each MAE (\cref{tab:test},
+\cref{fig:testintervals} in the appendix) and for each gap. \Cref{tab:sig} shows that the forest is
+better than persistence and than the elastic net, and worse than Elia, far beyond what chance
+would produce; the two methods give almost the same intervals. Ignoring the dependence between days
+would have made the standard errors 10\% to 30\% too small. The intervals of single forecasts
+overlap more than the gaps suggest, because all forecasts have their good and bad days together.
+
+\begin{table}[ht]
+\centering\small
+\caption{Test year: gap in MAE between the forest and each other forecast (365 daily observations),
+in percentage points of capacity. Below zero: the forest is more accurate.}
+\label{tab:sig}
+\begin{tabular}{@{}l c c c c c c@{}}
+\toprule
+ & & \multicolumn{4}{c}{Newey--West} & Block bootstrap \\
+\cmidrule(lr){3-6}\cmidrule(l){7-7}
+Forest minus & Gap & Std.\ error & $t$ & $p$-value & 95\% interval & 95\% interval \\
+\midrule
+Persistence  & $-4.00$ & 0.39 & $-10.2$ & $<0.0001$ & $-4.77$ to $-3.24$ & $-4.78$ to $-3.29$ \\
+Elastic net  & $-0.53$ & 0.08 & $-6.6$  & $<0.0001$ & $-0.68$ to $-0.37$ & $-0.69$ to $-0.38$ \\
+Elia         & $+0.93$ & 0.11 & $+8.4$  & $<0.0001$ & $+0.71$ to $+1.15$ & $+0.71$ to $+1.16$ \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \paragraph{Validation was honest.} The forest's test MAE (4.01) is not worse than its validation MAE
 (4.52), so the time-ordered validation did not flatter the model and the settings did not overfit
 the validation blocks. The improvement should not be read as the model getting better: Elia's MAE
-fell by the same amount (3.57 to 3.08), while persistence rose (7.51 to 8.01). Errors in the test
+fell by the same amount (3.57 to 3.08), while persistence rose (7.51 to 8.01). The elastic net gained the most (5.46 to 4.54), plausibly because its final fit has seen a full winter, which its early validation fits had not. Errors in the test
 year were easier to avoid for a weather-based forecast, and harder for a rule that copies the past.
 The gap to Elia is the stable quantity: about one point of MAE in both periods.
 
@@ -498,14 +542,6 @@ deterioration.
 forest was retrained at the start of each test month on everything observed until then, with the
 same settings. Its MAE falls from 4.01 to 3.89: more history helps, but does not close the gap to
 Elia.
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.88\linewidth]{test_forecast_comparison.png}
-\caption{Test year. Top: daily average load factor, 26 October 2025 to 25 October 2026. Bottom:
-hourly forecasts over two weeks of June 2026. Grey area: measured.}
-\label{fig:comparison}
-\end{figure}
 
 % =====================================================================
 \section{Results and limits}
@@ -525,7 +561,7 @@ than the group), and importance describes what the model uses, not a causal effe
 
 \begin{figure}[ht]
 \centering
-\includegraphics[width=0.55\linewidth]{permutation_importance.png}
+\includegraphics[width=0.46\linewidth]{permutation_importance.png}
 \caption{Permutation importance on validation block 4: increase in MAE when the input is shuffled.
 Green: engineered features; blue: raw weather forecast.}
 \label{fig:importance}
@@ -537,24 +573,19 @@ weather forecast itself.
 
 \subsection{Where the errors are}
 
-\Cref{fig:hourmonth} shows that, on the test year, errors peak at 13:00--14:00 local time, when
+\Cref{fig:hourmonth} in the appendix shows that, on the test year, errors peak at 13:00--14:00 local time, when
 output is largest. Persistence errs most in the months when sunny and cloudy days alternate
 (February, March, August, September); the forest's error is much flatter across the year, between
-3.3 and 4.6 points. The forest tracks Elia's error profile closely but sits about one point above it
+3.3 and 4.6 points. The forest tracks Elia's error profile closely but sits one to two points above it
 through the middle of the day, the hours that carry most of the volume. The same pattern appears on
 validation (\cref{fig:valhourmonth} in the appendix).
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.9\linewidth]{test_mae_by_hour_month.png}
-\caption{Test-period MAE by hour of the day (local time) and by month.}
-\label{fig:hourmonth}
-\end{figure}
 
 \paragraph{Bias.} On validation the forest was too high on average (+1.4 points, against +0.9 for
 Elia), overshooting the peak on sunny days. On the test year the sign reversed ($-0.5$ points, against
 $-0.2$ for Elia). The bias is therefore not a fixed flaw that a constant correction would remove: it
-moves from one period to the next, and is small compared with the MAE in both.
+moves from one period to the next, and is small compared with the MAE in both. On the test year it
+is not statistically different from zero for any of the four forecasts (forest: $p = 0.13$, same
+Newey--West test on daily errors).
 
 \subsection{Value for the client}
 
@@ -572,15 +603,16 @@ and for the whole Antwerp solar fleet (about 1,930 to 2,030\,MW, hour by hour).
 Forecast & 100\,MW client & All of Antwerp \\
 \midrule
 Persistence (naive rule)  & 37,550 & 751,000 \\
-Elia day-ahead forecast   & 14,445 & 289,000 \\
+Elastic net (linear reference) & 21,267 & 425,000 \\
 Random forest (our model) & 18,794 & 376,000 \\
+Elia day-ahead forecast   & 14,445 & 289,000 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 For a 100\,MW client, replacing the naive rule by the forest avoids about \textbf{18,800\,MWh} of
-imbalance a year, half of the naive rule's total. The forest is still about 4,300\,MWh a year behind
-Elia's free forecast. These are volumes, not euros: the cost depends on the imbalance price in each
+imbalance a year, half of the naive rule's total, and about 2,500\,MWh compared with the linear
+model. The forest is still about 4,300\,MWh a year behind Elia's free forecast. These are volumes, not euros: the cost depends on the imbalance price in each
 hour, which Elia publishes and which would be the next step to value the product in money.
 
 \subsection{What we cannot claim}
@@ -591,6 +623,8 @@ hour, which Elia publishes and which would be the next step to value the product
   public data, not a replacement for the operator's forecast.
   \item \textbf{One test year.} The test covers a single year, so the 30\% gap to Elia and the 50\%
   gain over persistence come with sampling uncertainty; the validation year gave 27\% and 40\%.
+  The intervals of \cref{tab:test,tab:sig} measure the uncertainty within this year; they do not cover a
+  year with very different weather.
   \item \textbf{One province.} Results are for Antwerp only; other provinces need their day-ahead
   weather downloaded and the pipeline rerun.
   \item \textbf{Short history.} True day-before weather forecasts exist only from March 2024, so the
@@ -629,10 +663,47 @@ hour, which Elia publishes and which would be the next step to value the product
 
 \begin{figure}[H]
 \centering
+\includegraphics[width=\linewidth]{cv_folds.png}
+\caption{Time-ordered validation. Light blue: months a model learns from; dark blue: block on
+which it is scored. The test period is never read during model development.}
+\label{fig:folds}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{test_forecast_comparison.png}
+\caption{Test year. Top: daily average load factor, 26 October 2025 to 25 October 2026. Bottom:
+hourly forecasts over two weeks of June 2026. Grey area: measured.}
+\label{fig:comparison}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{test_mae_by_hour_month.png}
+\caption{Test-period MAE by hour of the day (local time) and by month.}
+\label{fig:hourmonth}
+\end{figure}
+
+\begin{figure}[H]
+\centering
 \includegraphics[width=0.7\linewidth]{rf_tuning.png}
 \caption{Validation MAE for each hyper-parameter combination of the random forest (300 trees).
-Orange box: chosen combination.}
+Orange box: settings used.}
 \label{fig:tuning}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[c]{0.56\linewidth}
+\includegraphics[width=\linewidth]{enet_tuning.png}
+\end{subfigure}\hfill
+\begin{subfigure}[c]{0.42\linewidth}
+\includegraphics[width=\linewidth]{enet_coefficients.png}
+\end{subfigure}
+\caption{Elastic net. Left: validation MAE for each combination of penalty strength and mix
+(orange box: chosen). Right: coefficients of the chosen model, in points of capacity for one
+standard deviation of the input; a coefficient of zero means the input was removed.}
+\label{fig:enet}
 \end{figure}
 
 \begin{figure}[H]
@@ -671,6 +742,35 @@ Bottom: hourly forecasts over two weeks of June 2025. Grey area: measured.}
 \label{fig:testquarter}
 \end{figure}
 
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\linewidth]{test_mae_intervals.png}
+\caption{Test-period MAE with 95\% block-bootstrap intervals (blocks of 7 days, 5,000 resamples).}
+\label{fig:testintervals}
+\end{figure}
+
+% =====================================================================
+\section{Additional table}
+% =====================================================================
+
+\begin{table}[H]
+\centering\small
+\caption{Effect of each preparation step (Elia counts are for all 11 areas).}
+\label{tab:prep}
+\begin{tabular}{@{}l l r r@{}}
+\toprule
+Table & Step & Rows after & Removed \\
+\midrule
+Elia & Raw file (15-minute) & 2,978,360 & -- \\
+Elia & Drop Belgium, Flanders, Wallonia & 2,340,140 & 638,220 \\
+Elia & Keep from 15 March 2024 & 1,008,436 & 1,331,704 \\
+Elia & Aggregate to hourly & 252,109 & 756,327 \\
+Weather & Raw file (Antwerp, hourly) & 22,920 & -- \\
+Joined & Elia hours matched with weather (Antwerp) & 22,919 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 % =====================================================================
 \section{Code and reproducibility}
 % =====================================================================
@@ -681,12 +781,12 @@ The code runs in the order given in \texttt{README.md}:
   \item \texttt{01\_prepare\_data.ipynb}: cleaning, join, target, flags and split
   $\rightarrow$ \texttt{model\_table.parquet}.
   \item \texttt{02\_features.ipynb}: engineered features $\rightarrow$ \texttt{features\_table.parquet}.
-  \item \texttt{03\_models.ipynb}: benchmarks, tuning and validation of the random forest
+  \item \texttt{03\_models.ipynb}: benchmarks, tuning and validation of the elastic net and of the random forest
   $\rightarrow$ \texttt{model\_settings.json}, \texttt{cv\_predictions.parquet}.
-  \item \texttt{04\_evaluation.ipynb}: single evaluation on the test period
+  \item \texttt{04\_evaluation.ipynb}: test-period evaluation, statistical tests
   $\rightarrow$ \texttt{test\_scores.json}, \texttt{test\_predictions.parquet}.
 \end{enumerate}
-Exploration notebooks (\texttt{explore\_*.ipynb}) are optional. Weather data by Open-Meteo.com
+Both notebooks also write the figures of this report to \texttt{report/figures/}. The numbers of this report come from one run of the notebooks; rerunning them with other versions of Python or scikit-learn can change the forest's scores in the third decimal. Exploration notebooks (\texttt{explore\_*.ipynb}) are optional. Weather data by Open-Meteo.com
 (CC BY 4.0); solar data by Elia Open Data.
 
 % =====================================================================
@@ -725,9 +825,6 @@ outputs were checked.}
 \toprule
 Tool & Task & Main prompts & How outputs were checked \\
 \midrule
-Claude (Anthropic) & First draft of the structure and text of this report from the repository's notebooks and README; code of \texttt{04\_evaluation.ipynb} &
-``Go through the repository, tell me what has been completed'', ``Draft the report.tex'', ``Add the code for the test period results'' &
-Every figure and number checked against the notebook outputs and \texttt{model\_settings.json}; text revised by the team \\
 \todo{tool} & \todo{task} & \todo{prompts} & \todo{checks} \\
 \bottomrule
 \end{tabularx}

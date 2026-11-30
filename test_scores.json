@@ -16,53 +16,166 @@
     "n_features": 26,
     "trained_on": "all daylight hours of the training period, trained once"
   },
+  "comparison_model": {
+    "name": "ElasticNet",
+    "role": "comparison model, not the product",
+    "params": {
+      "alpha": 0.003,
+      "l1_ratio": 1.0,
+      "max_iter": 50000
+    },
+    "n_features_offered": 28,
+    "trained_on": "all daylight hours of the training period, trained once"
+  },
   "scores": {
     "persistence": {
       "MAE": 8.015,
       "RMSE": 12.423,
       "Bias": -0.022
     },
-    "elia": {
-      "MAE": 3.083,
-      "RMSE": 4.876,
-      "Bias": -0.168
+    "enet": {
+      "MAE": 4.539,
+      "RMSE": 6.631,
+      "Bias": -0.343
     },
     "rf": {
       "MAE": 4.012,
       "RMSE": 6.176,
       "Bias": -0.46
+    },
+    "elia": {
+      "MAE": 3.083,
+      "RMSE": 4.876,
+      "Bias": -0.168
     }
   },
   "scores_by_quarter_MAE": {
     "Oct 2025 to Jan 2026": {
       "persistence": 5.661,
-      "elia": 2.491,
-      "rf": 3.404
+      "enet": 3.546,
+      "rf": 3.404,
+      "elia": 2.491
     },
     "Jan 2026 to Apr 2026": {
       "persistence": 9.662,
-      "elia": 3.205,
-      "rf": 4.282
+      "enet": 5.202,
+      "rf": 4.282,
+      "elia": 3.205
     },
     "Apr 2026 to Jul 2026": {
       "persistence": 6.816,
-      "elia": 3.037,
-      "rf": 3.798
+      "enet": 4.229,
+      "rf": 3.798,
+      "elia": 3.037
     },
     "Jul 2026 to Oct 2026": {
       "persistence": 9.605,
-      "elia": 3.433,
-      "rf": 4.443
+      "enet": 5.003,
+      "rf": 4.443,
+      "elia": 3.433
+    }
+  },
+  "significance": {
+    "method": {
+      "unit": "calendar days (Europe/Brussels), daily sum of hourly errors scaled to the hourly MAE",
+      "newey_west_lags_days": 7,
+      "bootstrap_block_days": 7,
+      "bootstrap_resamples": 5000
+    },
+    "mae_gap_forest_minus": {
+      "persistence": {
+        "gap": -4.003,
+        "se_newey_west": 0.392,
+        "t": -10.22,
+        "p": 0.0,
+        "ci95": [
+          -4.771,
+          -3.236
+        ],
+        "ci95_block_bootstrap": [
+          -4.781,
+          -3.287
+        ]
+      },
+      "enet": {
+        "gap": -0.528,
+        "se_newey_west": 0.079,
+        "t": -6.65,
+        "p": 0.0,
+        "ci95": [
+          -0.683,
+          -0.372
+        ],
+        "ci95_block_bootstrap": [
+          -0.689,
+          -0.379
+        ]
+      },
+      "elia": {
+        "gap": 0.928,
+        "se_newey_west": 0.111,
+        "t": 8.35,
+        "p": 0.0,
+        "ci95": [
+          0.711,
+          1.146
+        ],
+        "ci95_block_bootstrap": [
+          0.711,
+          1.158
+        ]
+      }
+    },
+    "mae_ci95_block_bootstrap": {
+      "persistence": [
+        7.095,
+        8.989
+      ],
+      "enet": [
+        4.11,
+        4.961
+      ],
+      "rf": [
+        3.63,
+        4.379
+      ],
+      "elia": [
+        2.768,
+        3.402
+      ]
+    },
+    "bias": {
+      "persistence": {
+        "bias": -0.022,
+        "t": -0.06,
+        "p": 0.9521
+      },
+      "enet": {
+        "bias": -0.343,
+        "t": -0.95,
+        "p": 0.3421
+      },
+      "rf": {
+        "bias": -0.46,
+        "t": -1.51,
+        "p": 0.1304
+      },
+      "elia": {
+        "bias": -0.168,
+        "t": -0.84,
+        "p": 0.3994
+      }
     }
   },
   "rf_retrained_monthly": {
     "MAE": 3.89,
-    "RMSE": 6.033,
+    "RMSE": 6.034,
     "Bias": -0.294
   },
   "mis_sold_MWh_per_100MW": {
     "persistence": 37550,
-    "elia": 14445,
-    "rf": 18794
+    "enet": 21267,
+    "rf": 18794,
+    "elia": 14445
   }
 }

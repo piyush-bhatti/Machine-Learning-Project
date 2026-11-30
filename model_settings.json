@@ -35,6 +35,46 @@
     "wind_dir_sin",
     "wind_dir_cos"
   ],
+  "elastic_net": {
+    "model": "ElasticNet",
+    "role": "comparison model, not the product",
+    "params": {
+      "alpha": 0.003,
+      "l1_ratio": 1.0,
+      "max_iter": 50000
+    },
+    "features": [
+      "shortwave_radiation",
+      "direct_radiation",
+      "diffuse_radiation",
+      "direct_normal_irradiance",
+      "cloud_cover",
+      "cloud_cover_low",
+      "cloud_cover_mid",
+      "cloud_cover_high",
+      "temperature_2m",
+      "dew_point_2m",
+      "relative_humidity_2m",
+      "surface_pressure",
+      "precipitation",
+      "wind_speed_10m",
+      "wind_gusts_10m",
+      "solar_elevation",
+      "solar_azimuth",
+      "clearsky_ghi",
+      "clearsky_dni",
+      "clearsky_dhi",
+      "clearsky_index",
+      "diffuse_fraction",
+      "hour_sin",
+      "hour_cos",
+      "doy_sin",
+      "doy_cos",
+      "wind_dir_sin",
+      "wind_dir_cos"
+    ],
+    "scaling": "StandardScaler fitted on the training rows only"
+  },
   "trained_on": "daylight hours of the training period",
   "validation": {
     "folds": [
@@ -65,15 +105,20 @@
         "RMSE": 11.916,
         "Bias": 0.059
       },
+      "enet": {
+        "MAE": 5.457,
+        "RMSE": 7.513,
+        "Bias": 2.06
+      },
+      "rf": {
+        "MAE": 4.517,
+        "RMSE": 6.804,
+        "Bias": 1.382
+      },
       "elia": {
         "MAE": 3.571,
         "RMSE": 5.534,
         "Bias": 0.871
-      },
-      "rf": {
-        "MAE": 4.519,
-        "RMSE": 6.808,
-        "Bias": 1.384
       }
     }
   }
