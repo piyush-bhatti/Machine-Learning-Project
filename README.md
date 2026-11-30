@@ -12,7 +12,53 @@ Group project for Introduction to Machine Learning, MSc in Financial Engineering
 
 **Team.** Charles Perret, Hemangini Jena, Kshitij Kochar, Piyush Bhatti, Sharmistha Mookerjee.
 
-**New to the project?** `PROJECT_CONTEXT.md` explains the business side in plain language: the client, how power is sold, and what the forecast is worth.
+**New to the project?** `PROJECT_CONTEXT.md` explains the business side in plain language: the client, how power is sold, and what the forecast is worth. The next section explains what the quant team built, and "Modelling choices and the reasons for them" further down explains why.
+
+## The project in plain words
+
+This section is for readers who have not opened the notebooks, the sales team in particular. `PROJECT_CONTEXT.md` covers the business side. This covers what the quant team built and what the results allow us to say.
+
+**What the product does.** Every morning at 11:00, one hour before the day-ahead power auction closes, Heliocast forecasts how much the solar panels of the province of Antwerp will produce in each hour of the next day. The forecast is expressed as a share of installed capacity (the load factor), so a value of 0.40 at 13:00 means 40 MW for every 100 MW of panels. It uses only information a trader has at 11:00, mainly the weather forecast issued the night before.
+
+**How it was built.**
+
+1. We collected two and a half years of measured solar output from the grid operator Elia, and the weather forecasts that were available the day before each of those days.
+2. We added inputs that physics gives exactly: where the sun is at each hour, and how much sunlight a cloudless sky would deliver.
+3. We trained two models on the first 19 months: a simple straight-line model (the elastic net) and a random forest, which is the product.
+4. We scored both, once, on the last 12 months, which neither model had seen. We compared them with two benchmarks: a naive rule that copies the last full day, and Elia's own day-ahead forecast.
+
+**The numbers to quote.** Average error on the unseen year, in points of installed capacity, daylight hours only. One point on a 100 MW portfolio is 1 MW sold wrongly in that hour.
+
+| Forecast | Average error (MAE) | Energy mis-sold per year, per 100 MW of panels |
+|---|---|---|
+| Naive rule (copy the last full day) | 8.01 | 37,550 MWh |
+| Linear model (elastic net) | 4.54 | 21,267 MWh |
+| Heliocast (random forest) | 4.01 | 18,794 MWh |
+| Elia day-ahead forecast | 3.08 | 14,445 MWh |
+
+**What we can say.**
+
+- Heliocast halves the error of the naive rule (4.01 against 8.01), and so halves the energy sold wrongly.
+- It is better than a simple linear model built on the same inputs (4.01 against 4.54).
+- These differences are statistically significant: they are too large to be explained by luck in the test year.
+- The result was obtained on a full year that was set aside before any modelling, and the model was not adjusted afterwards.
+
+**What we cannot say.**
+
+- We do not beat Elia. Elia's forecast is about one point more accurate (3.08 against 4.01), in every quarter of the year. Elia is the grid operator and has data we do not have.
+- We have not tested other provinces, or more than one year.
+- The MWh figures are volumes, not euros. We did not put a price on the errors.
+- The forecast is one number per hour. It gives no range around that number and no 15-minute detail.
+
+**Five words used everywhere.**
+
+| Word | Meaning |
+|---|---|
+| Load factor | Output divided by installed capacity, between 0 and 1. It is what we forecast |
+| MAE | Mean absolute error: the average size of the forecast error, ignoring its sign. Lower is better |
+| Validation | Scoring the models on recent months of the training period, to choose their settings without touching the test year |
+| Test year | The last 12 months (26 October 2025 to 25 October 2026), used once, at the end, to measure accuracy |
+| Benchmark | A forecast we compare ourselves with: the naive rule and Elia's forecast |
 
 ## Setup
 
@@ -66,6 +112,59 @@ MAE in percentage points of installed capacity, on daylight hours, for Antwerp. 
 
 On the test year the forest is significantly better than persistence and than the elastic net, and significantly worse than Elia's forecast (test on daily errors with Newey-West standard errors, p < 0.0001 in all three cases). Rerunning the notebooks with other versions of Python or scikit-learn can change the forest's scores in the third decimal.
 
+## Modelling choices and the reasons for them
+
+Each line gives a choice, what the alternative was, and why we decided as we did. The report gives the detail.
+
+**The data**
+
+| Choice | Reason |
+|---|---|
+| We forecast the load factor, not megawatts | Installed capacity in Antwerp keeps growing. In megawatts, the model would mix the effect of the weather with the growth of the fleet. Dividing by capacity removes that |
+| Hourly data. The four quarter-hours of Elia are averaged | The weather forecast is hourly. Megawatts measure power, so the hourly value is the average of the four readings, not their sum |
+| Weather as it was forecast the day before, not as it turned out | A trader at 11:00 only has the forecast. An archive closer to the real weather exists and would have made our scores look better than they would be in use. The cost of this choice: such forecasts are only archived from March 2024, so the sample is short |
+| Scores are computed on daylight hours only | At night output is zero and every forecast is right. Counting those hours would make all errors look smaller and hide the differences between forecasts |
+| The naive rule copies the same hour two days earlier, not one | At 11:00 today, this afternoon has not happened yet. The last full day a trader has seen is yesterday, which is two days before delivery |
+| Antwerp only | One province kept the work within the time available. The code has a single setting to change the province |
+
+**How the data was divided**
+
+| Choice | Reason |
+|---|---|
+| The split is by date: first 19 months to train, last 12 months to test | Weather on neighbouring days is similar. A random split would put days from the same week on both sides, and the model would be tested on days it had almost seen. Splitting by date reproduces real use: learn from the past, forecast the future |
+| The test period is exactly one year | Solar output depends on the season. A full year tests every season once, so the score is not flattered by a sunny or a dull stretch |
+| The test year was set aside before any modelling and scored once | A model adjusted after looking at its test score has, in effect, been trained on the test data. The score would no longer tell us how it does on new days |
+| Settings were chosen on four blocks of three months inside the training period, each forecast by a model that had seen earlier months only | We needed a way to compare settings without opening the test year. Four blocks cover one full year, so every season is checked, and each block respects the order of time. Ordinary cross-validation mixes past and future and would be too optimistic |
+
+**The inputs**
+
+| Choice | Reason |
+|---|---|
+| Sun position and clear-sky sunlight are computed and given to the model | They follow exactly from the place, the date and the hour. Giving them directly means the model does not have to learn astronomy from 19 months of data |
+| A clear-sky index is added: forecast sunlight divided by clear-sky sunlight | It isolates the effect of cloud from the effect of the hour and the season |
+| Elia's forecast is not an input | It is the benchmark we compare with. Using it would mean reselling Elia's forecast |
+| Installed capacity is not an input | It rises steadily, so it would act as a hidden calendar and the model could learn "later means different" instead of learning from the weather |
+| Day-of-year inputs were dropped from the forest | With them the validation error was 4.53, without them 4.52. They add nothing once the sun position is known, and with only two or three examples of each season they invite the model to memorise particular weeks |
+| Recent measured output is not an input | Kept as a next step. It needs care, because the latest output known at 11:00 is partial |
+
+**The models**
+
+| Choice | Reason |
+|---|---|
+| A random forest is the product | Solar output works like a multiplication: possible sunlight times the share that gets through the clouds. A forest learns such combinations without being told. It is also hard to overfit and has few settings, which suits a short history |
+| An elastic net is trained beside it | It is a penalised linear regression, the simplest serious model on the same inputs. It answers the question "was a more complex model needed?". The answer is yes: 4.54 against 4.01 on the test year, a significant gap |
+| Both models come from the course | Elastic net is Session 3, random forest is Session 4. A neural network (Session 5) was not tried: it has many more settings to tune and 19 months of data are few for that |
+| The forest's settings were chosen once and then fixed | We tried 20 combinations. The best and the worst differ by 0.16 points, so the forest is not sensitive to its settings. The combination used (one third of the inputs offered at each split, at least 20 hours per leaf, 300 trees) was fixed on 25 November 2026, before the test year was scored |
+| The headline forest is trained once and not updated during the test year | This is the cautious case. Retraining every month lowers the error from 4.01 to 3.89. We report that separately and do not use it for the headline |
+
+**How results are measured**
+
+| Choice | Reason |
+|---|---|
+| The main score is the mean absolute error (MAE) | A trader pays for every megawatt of error, whether the forecast was too high or too low. MAE measures exactly that average size. RMSE (which weighs large errors more) and bias (whether the forecast is too high on average) are reported beside it |
+| Differences are tested on daily errors, with Newey-West standard errors and a block bootstrap | Hourly errors are not independent: a cloudy afternoon makes several hours wrong together. Adding errors up per day, and allowing for links between neighbouring days, avoids claiming more certainty than we have. The two methods give the same intervals |
+| The elastic net was added after the forest's first test score | It was added as a comparison. It was tuned on the validation blocks only, and the forest remains the product because it was chosen on validation scores, before the test year was opened |
+
 ## Report and presentations
 
 | File | Content |
@@ -73,7 +172,8 @@ On the test year the forest is significantly better than persistence and than th
 | `report/report.tex`, `report/report.pdf` | The written report. Compile with `pdflatex report.tex`, twice, from the `report` folder |
 | `report/figures/` | The figures of the report, written by `03_models.ipynb` and `04_evaluation.ipynb` |
 | `report/Heliocast Sales Pitch_ Commercial Value & Client Solution.pdf` | Slides of the sales team |
-| `report/Heliocast Quant Presentation_ Methods, Validation and Results.pdf` | Slides of the quant team |
+| `report/Heliocast Quant Presentation.pptx` | Slides of the quant team, current version (editable) |
+| `report/Heliocast Quant Presentation_ Methods, Validation and Results.pdf` | Slides of the quant team, earlier version |
 
 ## Data
 
