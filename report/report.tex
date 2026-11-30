@@ -644,8 +644,8 @@ hour, which Elia publishes and which would be the next step to value the product
   \item Retrain the forest every month in production (MAE 3.89 instead of 4.01 on the test year).
   \item Extend the history back to 2020 with ECMWF's TIGGE archive of issued forecasts (download
   scripts are written; the data come in 6-hour steps).
-  \item Try gradient boosting and a combination with Elia's forecast as an input (a separate
-  ``correction'' product).
+  \item Feed Elia's forecast to the model as an input, which would make a separate
+  ``correction'' product.
   \item Quantile forecasts (e.g.\ quantile regression forests) to give the trader a risk band.
   \item A cost-based loss using actual imbalance prices, and extension to all provinces.
 \end{itemize}

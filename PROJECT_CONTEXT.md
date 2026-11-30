@@ -93,4 +93,4 @@ The error of each forecast (the naive rule, Elia's forecast and our model) will 
 - EPEX SPOT, day-ahead and intraday market rules: https://epexspot.com/de/node/177
 - Elia, move of the day-ahead market to 15 minutes (30 September 2025): https://www.eliagroup.eu/press/2025/09/20251001_press-release-sdac
 - EPEX SPOT, 15 minute products on the day-ahead market: https://www.epexspot.com/en/news/15-minute-products-live-epex-spot-day-ahead-markets
-- Project figures: `01_prepare_data.ipynb` and `analyse_solar_weather.ipynb`
+- Project figures: `01_prepare_data.ipynb` and `exploration/analyse_solar_weather.ipynb`
