@@ -12,11 +12,11 @@ Group project for Introduction to Machine Learning, MSc in Financial Engineering
 
 **Team.** Charles Perret, Hemangini Jena, Kshitij Kochar, Piyush Bhatti, Sharmistha Mookerjee.
 
-**New to the project?** `PROJECT_CONTEXT.md` explains the business side in plain language: the client, how power is sold, and what the forecast is worth. The next section explains what the quant team built, and "Modelling choices and the reasons for them" further down explains why.
+**New to the project?** `PROJECT_CONTEXT.md` explains the business side in plain language: the client, how power is sold, and what the forecast is worth. The next section summarises the modelling work, and "Modelling choices and the reasons for them" further down gives the reasoning.
 
 ## The project in plain words
 
-This section is for readers who have not opened the notebooks, the sales team in particular. `PROJECT_CONTEXT.md` covers the business side. This covers what the quant team built and what the results allow us to say.
+A short summary of the modelling work: what was built, how it was tested and what the results show. `PROJECT_CONTEXT.md` covers the business side.
 
 **What the product does.** Every morning at 11:00, one hour before the day-ahead power auction closes, Heliocast forecasts how much the solar panels of the province of Antwerp will produce in each hour of the next day. The forecast is expressed as a share of installed capacity (the load factor), so a value of 0.40 at 13:00 means 40 MW for every 100 MW of panels. It uses only information a trader has at 11:00, mainly the weather forecast issued the night before.
 
@@ -36,14 +36,14 @@ This section is for readers who have not opened the notebooks, the sales team in
 | Heliocast (random forest) | 4.01 | 18,794 MWh |
 | Elia day-ahead forecast | 3.08 | 14,445 MWh |
 
-**What we can say.**
+**What the results show.**
 
 - Heliocast halves the error of the naive rule (4.01 against 8.01), and so halves the energy sold wrongly.
 - It is better than a simple linear model built on the same inputs (4.01 against 4.54).
 - These differences are statistically significant: they are too large to be explained by luck in the test year.
 - The result was obtained on a full year that was set aside before any modelling, and the model was not adjusted afterwards.
 
-**What we cannot say.**
+**What they do not show.**
 
 - We do not beat Elia. Elia's forecast is about one point more accurate (3.08 against 4.01), in every quarter of the year. Elia is the grid operator and has data we do not have.
 - We have not tested other provinces, or more than one year.
