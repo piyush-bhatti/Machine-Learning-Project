@@ -166,9 +166,8 @@ Steps 3 and 4 are exploration and can be skipped when rerunning. The exploration
 |---|---|
 | `report/report.tex`, `report/report.pdf` | The written report. Compile with `pdflatex report.tex`, twice, from the `report` folder |
 | `report/figures/` | The figures of the report, written by `03_models.ipynb` and `04_evaluation.ipynb` |
-| `report/Heliocast Sales Pitch_ Commercial Value & Client Solution.pdf` | Slides of the sales team |
-| `report/Heliocast Quant Presentation.pptx` | Slides of the quant team, current version (editable) |
-| `report/Heliocast Quant Presentation_ Methods, Validation and Results.pdf` | Slides of the quant team, earlier version |
+| `report/Heliocast Sales Deck.pdf` | Slides of the sales team (`.pptx`: editable version) |
+| `report/Heliocast Quant Presentation.pdf` | Slides of the quant team (`.pptx`: editable version) |
 
 ### Data
 

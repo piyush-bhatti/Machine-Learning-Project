@@ -200,7 +200,7 @@ point on a 100\,MW portfolio is 1\,MW mis-sold in that hour.
 
 \subsection{Preparation steps}
 
-All steps are in \texttt{01\_prepare\_data.ipynb}; \cref{tab:prep} in the appendix lists their effect.
+All steps are in \texttt{01\_prepare\_data.ipynb}; \cref{sec:extraction} in the appendix describes how the two sources were downloaded and joined, and \cref{tab:prep} lists the effect of each step.
 \begin{enumerate}
   \item \textbf{Column selection.} Elia's own \texttt{loadfactor} column (the answer), its most recent
   and latest-updated forecasts (issued after the 11:00 decision) and the week-ahead forecast are
@@ -342,10 +342,10 @@ To check whether a simpler model would have done the job, we fit an elastic net 
 combined) on the same data. It is a linear regression whose coefficients are shrunk by two penalties:
 \[
   \hat\beta = \arg\min_{b}\; \frac{1}{2n}\sum_t \bigl(\lf_t - x_t^\top b\bigr)^2
-  + \alpha\Bigl(\rho\,\lVert b\rVert_1 + \tfrac{1-\rho}{2}\,\lVert b\rVert_2^2\Bigr).
+  + \lambda\Bigl(\alpha\,\lVert b\rVert_1 + \tfrac{1-\alpha}{2}\,\lVert b\rVert_2^2\Bigr).
 \]
-$\alpha$ sets the strength of the penalty and $\rho$ the mix: $\rho = 1$ is the lasso, which sets
-some coefficients exactly to zero; $\rho$ near 0 is close to ridge, which keeps the fit stable when
+$\lambda$ sets the strength of the penalty and $\alpha$ the mix: $\alpha = 1$ is the lasso, which sets
+some coefficients exactly to zero; $\alpha$ near 0 is close to ridge, which keeps the fit stable when
 inputs overlap, as our irradiance columns do. Inputs are standardised with the mean and standard
 deviation of the training rows only. The model is offered all 28 inputs and makes its own selection.
 
@@ -385,9 +385,9 @@ made before the test year was opened, are therefore kept fixed in the notebook, 
 error if they ever fall more than 0.05 points behind the best of the grid.
 
 \paragraph{Elastic net.} On the same four blocks we searched
-$\alpha \in \{10^{-4}, 3{\cdot}10^{-4}, 10^{-3}, 3{\cdot}10^{-3}, 10^{-2}, 3{\cdot}10^{-2}\}$ and
-$\rho \in \{0.05, 0.5, 1\}$ (18 combinations). The lowest validation MAE (5.46) is reached at
-$\alpha = 0.003$ and $\rho = 1$: a pure lasso that keeps 12 of the 28 inputs, with forecast global
+$\lambda \in \{10^{-4}, 3{\cdot}10^{-4}, 10^{-3}, 3{\cdot}10^{-3}, 10^{-2}, 3{\cdot}10^{-2}\}$ and
+$\alpha \in \{0.05, 0.5, 1\}$ (18 combinations). The lowest validation MAE (5.46) is reached at
+$\lambda = 0.003$ and $\alpha = 1$: a pure lasso that keeps 12 of the 28 inputs, with forecast global
 irradiance, clear-sky irradiance and direct irradiance carrying almost all the weight
 (\cref{fig:enet} in the appendix).
 
@@ -548,7 +548,7 @@ Elia.
 \label{sec:results}
 % =====================================================================
 
-\subsection{What drives the predictions}
+\subsection{What the model relies on}
 
 We measure \textbf{permutation importance} on the last validation block, with a forest trained on
 the months before it: each input is shuffled in turn and the increase in MAE is recorded
@@ -700,7 +700,7 @@ Orange box: settings used.}
 \begin{subfigure}[c]{0.42\linewidth}
 \includegraphics[width=\linewidth]{enet_coefficients.png}
 \end{subfigure}
-\caption{Elastic net. Left: validation MAE for each combination of penalty strength and mix
+\caption{Elastic net. Left: validation MAE for each combination of penalty strength $\lambda$ (\texttt{alpha} in scikit-learn) and mix $\alpha$ (\texttt{l1\_ratio})
 (orange box: chosen). Right: coefficients of the chosen model, in points of capacity for one
 standard deviation of the input; a coefficient of zero means the input was removed.}
 \label{fig:enet}
@@ -748,6 +748,41 @@ Bottom: hourly forecasts over two weeks of June 2025. Grey area: measured.}
 \caption{Test-period MAE with 95\% block-bootstrap intervals (blocks of 7 days, 5,000 resamples).}
 \label{fig:testintervals}
 \end{figure}
+
+% =====================================================================
+\section{How the data was obtained and combined}
+\label{sec:extraction}
+% =====================================================================
+
+The final table has one row per hour for Antwerp. Each row pairs the solar output measured in
+that hour with the weather forecast for that hour that was available the morning before. The two
+halves come from different sources and are brought together in three steps.
+
+\paragraph{Elia (output, capacity, Elia's forecast).} \texttt{download\_elia.py} sends one request
+to the export service of Elia Open Data for dataset \texttt{ods032} and saves the answer unchanged:
+2,978,360 quarter-hour rows for 14 areas, with timestamps in UTC. Nothing is filtered at download;
+the selection of provinces, columns and dates is done in the notebook, so every choice is visible.
+
+\paragraph{Weather (the forecast of the morning before).} \texttt{download\_weather\_dayahead.py}
+calls the Open-Meteo Single Runs API, which returns one archived run of one weather model. For each
+delivery day $D$ it requests the ECMWF IFS HRES run started at 00:00 UTC on day $D-1$, at one point
+near the centre of the province (51.23\textdegree N, 4.72\textdegree E; Open-Meteo answers with the
+nearest cell of the 9\,km grid), for 16 hourly variables. From that run it keeps only the hours of
+delivery day $D$ in Belgian time (23 or 25 hours on clock-change days). This is one request per
+delivery day, 955 in total, joined into one file of 22,920 hourly rows. If the run of $D-1$ is
+missing or incomplete in the archive, the run of $D-2$ is used instead, which was also available at
+decision time; this happened for one day (24 June 2026).
+
+\paragraph{Putting the two on the same clock.} Both sources are kept in UTC. Open-Meteo labels an
+hour by its end: the radiation at 13:00 is the average from 12:00 to 13:00. Elia labels a
+quarter-hour by its start. The four quarter-hours 12:00, 12:15, 12:30 and 12:45 are therefore
+averaged and labelled 13:00, so that both tables describe the same sixty minutes.
+
+\paragraph{The join.} The two tables are joined on area and hour, keeping only hours present in
+both, and the notebook checks that the match is one to one. All 22,919 Elia hours for Antwerp found
+their weather forecast; the single weather hour without a match is the first hour of the sample.
+The notebook then verifies the timing: every hour of the table lies 14 to 38 hours after the 11:00
+decision of the day before.
 
 % =====================================================================
 \section{Additional table}
@@ -821,7 +856,7 @@ Sharmistha Mookerjee & Benchmarks and the test-period evaluation; writing of the
 \section{Use of AI tools}
 % =====================================================================
 
-\paragraph{Tool.} Claude (Anthropic), used through Claude Code.
+\paragraph{Tool.} Claude (Anthropic), used through Claude Code and the Claude app.
 
 \paragraph{Tasks.}
 \begin{itemize}
@@ -831,31 +866,45 @@ Sharmistha Mookerjee & Benchmarks and the test-period evaluation; writing of the
   (\texttt{01\_prepare\_data.ipynb}), feature engineering (\texttt{02\_features.ipynb}), model tuning and
   validation (\texttt{03\_models.ipynb}), and the test-period evaluation (\texttt{04\_evaluation.ipynb}).
   \item \textbf{Slides:} layout and formatting of the sales deck, redrawing one chart for the slides, and
-  exporting the deck to PDF and PowerPoint.
+  exporting the deck to PDF and PowerPoint; building the quant deck from the report's results, in the
+  same format.
+  \item \textbf{Documentation and review:} the README; checks of the report and the decks against the
+  result files, the course slides and the project brief.
 \end{itemize}
 
 \paragraph{Main prompts} (summarised; the team's own wording was more informal).
 \begin{enumerate}
+  \item \textbf{Weather data:} ``Open-Meteo offers two archives of ECMWF forecasts. One joins the first
+  hours of every model run, so it is close to the weather that happened. The other returns a single run
+  as it was issued. A trader deciding at 11:00 has only the second. For each delivery day, download the
+  run started at 00:00 UTC the day before, from one named model (ECMWF IFS), at one point in Antwerp,
+  for the same variables.''
   \item \textbf{Data preparation:} ``Clean the Elia solar data and the day-ahead weather forecasts for
-  Antwerp, average the 15-minute values to hourly, join the two on the same clock, build the load-factor
-  target, flag daylight hours, and split train and test by time, never at random. Report how many rows
-  each step removes.''
+  Antwerp. Average the 15-minute values to hourly, labelling each hour by its end so that both sources
+  describe the same sixty minutes. Join the two on the same clock and check that the match is one to
+  one. Build the load factor as output divided by monitored capacity, flag daylight hours from the
+  forecast and not from measured output, and split train and test by date, never at random. Report how
+  many rows each step removes.''
   \item \textbf{Features:} ``Add physically motivated features using only information known before 11:00
   the day before: the sun's position and clear-sky irradiance from pvlib, the clear-sky index and diffuse
   fraction, and cyclical encodings of the hour, day of year and wind direction. Check that the
   sun-position features line up with the data, and exclude Elia's forecast and installed capacity from
   the inputs.''
-  \item \textbf{Models:} ``Score the persistence and Elia benchmarks, then tune a random forest and an
-  elastic net on four time-ordered validation blocks inside the training period, without opening the test
-  period. Compare their errors and show which inputs the forest relies on.''
+  \item \textbf{Models and validation:} ``Score a persistence benchmark that uses only the last day fully
+  observed at 11:00, and Elia's day-ahead forecast. Tune a random forest on four time-ordered validation
+  blocks inside the training period, each forecast by a model trained on earlier months only. No step,
+  including any rescaling of inputs, may use rows from the block being forecast or later. Do not open the
+  test period. Add an elastic net from the course as a comparison, under the same protocol. Report the
+  error by block and which inputs the forest relies on, without reading importance as cause.''
+  \item \textbf{Test-period evaluation:} ``Train each model once with the settings chosen on validation,
+  score it and both benchmarks on the held-out test year with no further tuning, and test whether the
+  differences between the forecasts are statistically significant. Express the errors in energy for a
+  100\,MW portfolio. Save the scores and figures for the report.''
   \item \textbf{Repository review:} ``Review the repository and list the work completed: data sources,
   preparation steps, models trained, and whether the benchmarks have been scored.''
   \item \textbf{Report draft:} ``Draft the report in \LaTeX{} following the five points of the project
   brief (product, data, methods, evaluation, results and limits), using only the numbers in the notebook
   outputs, and mark as placeholders anything not yet computed.''
-  \item \textbf{Test-period evaluation:} ``Write a notebook that trains the random forest once with the
-  settings chosen on validation, scores it and both benchmarks on the held-out test year without any
-  further tuning, and saves the scores and figures for the report.''
   \item \textbf{Filling the report:} ``Insert the test-period results into the report and update the
   abstract, commentary and limits accordingly, keeping the main text within 10 pages.''
   \item \textbf{Sales deck:} ``Build a sales deck for a power-trading client that explains the problem,
@@ -864,6 +913,9 @@ Sharmistha Mookerjee & Benchmarks and the test-period evaluation; writing of the
   rules, section tracker, tables and footnoted sources instead of boxes.''
   \item \textbf{Verification:} ``Remove the euro figures from the value slide, since they are not
   verified, and show only the measured energy volumes.''
+  \item \textbf{Quant deck:} ``Build the quant deck as the story of the project, starting with the data and
+  why we chose it, then the test design, the models, the results and the limits. Same format as the sales
+  deck, no code on the slides, every number taken from the result files.''
 \end{enumerate}
 
 \paragraph{How we checked the outputs.}
@@ -877,6 +929,11 @@ Sharmistha Mookerjee & Benchmarks and the test-period evaluation; writing of the
   chosen on time-ordered validation blocks only, and the test year was read once, with no tuning after.
   \item Figures we could not verify were removed: illustrative euro values first put on the sales deck
   were taken out and replaced by measured MWh only.
+  \item Before any model was trained, we examined the two data sources ourselves: what each column
+  means, how the two weather archives differ, and how the two sources line up on the same clock.
+  \item Methods proposed by the tool (the error metric, the statistical tests, the notation) were
+  compared with the course slides before being kept.
+  \item The report and both decks were checked against the result files and the project brief.
   \item The team reviewed and edited all text before submission.
 \end{itemize}
 
