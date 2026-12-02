@@ -821,18 +821,41 @@ Sharmistha Mookerjee & Benchmarks and the test-period evaluation; writing of the
 \section{Use of AI tools}
 % =====================================================================
 
-\todo{Complete for every tool the team used: which tool, for which task, the main prompts, and how the
-outputs were checked.}
+\paragraph{Tool.} Claude (Anthropic), used through Claude Code.
 
-\begin{table}[H]
-\centering\small
-\begin{tabularx}{\linewidth}{@{}l X X X@{}}
-\toprule
-Tool & Task & Main prompts & How outputs were checked \\
-\midrule
-\todo{tool} & \todo{task} & \todo{prompts} & \todo{checks} \\
-\bottomrule
-\end{tabularx}
-\end{table}
+\paragraph{Tasks.}
+\begin{itemize}
+  \item \textbf{Report:} a first draft of the structure and text of the report from the repository's
+  notebooks and README; filling in the test-period results; formatting fixes in \LaTeX.
+  \item \textbf{Code:} help writing and reviewing the project notebooks: data preparation
+  (\texttt{01\_prepare\_data.ipynb}), feature engineering (\texttt{02\_features.ipynb}), model tuning and
+  validation (\texttt{03\_models.ipynb}), and the test-period evaluation (\texttt{04\_evaluation.ipynb}).
+  \item \textbf{Slides:} layout and formatting of the sales deck, redrawing one chart for the slides, and
+  exporting the deck to PDF and PowerPoint.
+\end{itemize}
+
+\paragraph{Main prompts.}
+\begin{itemize}
+  \item ``Go through the repository and tell me what work has been completed.''
+  \item ``Draft the report.tex according to the project guidelines.''
+  \item ``Add the code for the test period results'' and ``fill them in the report.''
+  \item ``Make a better sales deck that is easy to understand, using figures from the results.''
+  \item ``Make the presentation design more solid, in the style of an investment bank pitch book.''
+  \item ``Remake the value slide, since the euro figures are not verified.''
+\end{itemize}
+
+\paragraph{How we checked the outputs.}
+\begin{itemize}
+  \item Every notebook was run from start to finish, and its outputs were checked: row counts at each
+  cleaning step, data quality checks, and the alignment of the sun-position features with the data.
+  \item Every number in the report and slides was checked against the notebook outputs,
+  \texttt{model\_settings.json} and \texttt{test\_scores.json}.
+  \item We checked for information from the future: weather inputs are day-before forecasts, Elia's
+  forecast is never an input, and persistence uses the last fully observed day. Model settings were
+  chosen on time-ordered validation blocks only, and the test year was read once, with no tuning after.
+  \item Figures we could not verify were removed: illustrative euro values first put on the sales deck
+  were taken out and replaced by measured MWh only.
+  \item The team reviewed and edited all text before submission.
+\end{itemize}
 
 \end{document}
