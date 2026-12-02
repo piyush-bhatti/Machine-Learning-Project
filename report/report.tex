@@ -834,15 +834,37 @@ Sharmistha Mookerjee & Benchmarks and the test-period evaluation; writing of the
   exporting the deck to PDF and PowerPoint.
 \end{itemize}
 
-\paragraph{Main prompts.}
-\begin{itemize}
-  \item ``Go through the repository and tell me what work has been completed.''
-  \item ``Draft the report.tex according to the project guidelines.''
-  \item ``Add the code for the test period results'' and ``fill them in the report.''
-  \item ``Make a better sales deck that is easy to understand, using figures from the results.''
-  \item ``Make the presentation design more solid, in the style of an investment bank pitch book.''
-  \item ``Remake the value slide, since the euro figures are not verified.''
-\end{itemize}
+\paragraph{Main prompts} (summarised; the team's own wording was more informal).
+\begin{enumerate}
+  \item \textbf{Data preparation:} ``Clean the Elia solar data and the day-ahead weather forecasts for
+  Antwerp, average the 15-minute values to hourly, join the two on the same clock, build the load-factor
+  target, flag daylight hours, and split train and test by time, never at random. Report how many rows
+  each step removes.''
+  \item \textbf{Features:} ``Add physically motivated features using only information known before 11:00
+  the day before: the sun's position and clear-sky irradiance from pvlib, the clear-sky index and diffuse
+  fraction, and cyclical encodings of the hour, day of year and wind direction. Check that the
+  sun-position features line up with the data, and exclude Elia's forecast and installed capacity from
+  the inputs.''
+  \item \textbf{Models:} ``Score the persistence and Elia benchmarks, then tune a random forest and an
+  elastic net on four time-ordered validation blocks inside the training period, without opening the test
+  period. Compare their errors and show which inputs the forest relies on.''
+  \item \textbf{Repository review:} ``Review the repository and list the work completed: data sources,
+  preparation steps, models trained, and whether the benchmarks have been scored.''
+  \item \textbf{Report draft:} ``Draft the report in \LaTeX{} following the five points of the project
+  brief (product, data, methods, evaluation, results and limits), using only the numbers in the notebook
+  outputs, and mark as placeholders anything not yet computed.''
+  \item \textbf{Test-period evaluation:} ``Write a notebook that trains the random forest once with the
+  settings chosen on validation, scores it and both benchmarks on the held-out test year without any
+  further tuning, and saves the scores and figures for the report.''
+  \item \textbf{Filling the report:} ``Insert the test-period results into the report and update the
+  abstract, commentary and limits accordingly, keeping the main text within 10 pages.''
+  \item \textbf{Sales deck:} ``Build a sales deck for a power-trading client that explains the problem,
+  the product and its value in plain language, using only figures from our results.''
+  \item \textbf{Deck design:} ``Restyle the deck in the format of an investment-bank pitch book: title
+  rules, section tracker, tables and footnoted sources instead of boxes.''
+  \item \textbf{Verification:} ``Remove the euro figures from the value slide, since they are not
+  verified, and show only the measured energy volumes.''
+\end{enumerate}
 
 \paragraph{How we checked the outputs.}
 \begin{itemize}
